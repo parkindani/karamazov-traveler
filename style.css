@@ -1,6 +1,6 @@
 @font-face {
   font-family: Novel;
-  src: url(assets/type.woff2?v=37);
+  src: url(assets/type.woff2?v=38);
 }
 * {
   box-sizing: border-box;
@@ -365,7 +365,7 @@ nav .plate {
 #portrait {
   height: clamp(105px, 10vw, 146px);
   aspect-ratio: 1;
-  background: url(assets/faces.webp?v=37) 0 0/400% 400%;
+  background: url(assets/faces.webp?v=38) 0 0/400% 400%;
   border: 1px solid #cfaa69;
   box-shadow: 0 0 0 3px #160f14;
   image-rendering: pixelated;
@@ -644,7 +644,7 @@ dialog small {
   display: block;
   width: 100%;
   height: 100%;
-  background: url(assets/walkers.webp?v=37) 0 0/300% 200%;
+  background: url(assets/walkers.webp?v=38) 0 0/300% 200%;
   filter: url(#matte);
   image-rendering: auto;
 }
@@ -721,7 +721,7 @@ dialog small {
 }
 
 .iso .actor span {
-  background-image: url(assets/walkiso.webp?v=37);
+  background-image: url(assets/walkiso.webp?v=38);
   filter: none;
 }
 .iso .actor {
@@ -754,15 +754,15 @@ dialog small {
 
 /* Town art follows the traveler's heading. */
 .actor.hero span:not(.diagonal) {
-  background-image: url(assets/newwalkers.webp?v=37);
+  background-image: url(assets/newwalkers.webp?v=38);
   background-size: 200% 200%;
   filter: none;
 }
 .iso .actor.hero span:not(.diagonal) {
-  background-image: url(assets/newwalkiso.webp?v=37);
+  background-image: url(assets/newwalkiso.webp?v=38);
 }
 .iso #portrait {
-  background-image: url(assets/qfaces.webp?v=37);
+  background-image: url(assets/qfaces.webp?v=38);
 }
 /* Stand the two portraits on a fixed baseline, including when the active speaker changes. */
 #cast {
@@ -1123,12 +1123,6 @@ nav #options {
   }
 }
 @media (max-aspect-ratio: 11/10) {
-  .dialogue #talk {
-    top: clamp(134px, 23dvh, 30dvh);
-    bottom: auto;
-    max-height: calc(98dvh - 47vw - clamp(134px, 23dvh, 30dvh));
-    overflow: auto;
-  }
   .dialogue #speech {
     min-height: auto;
   }
@@ -1201,10 +1195,10 @@ nav #options {
   #book #chapter {
     display: none;
   }
-  .dialogue #talk {
-    top: 100px;
-    bottom: auto;
-    max-height: calc(100dvh - 108px - 46vw);
+  #game.dialogue #talk {
+    top: auto;
+    bottom: 8px;
+    max-height: 42dvh;
     padding: 10px 14px;
   }
 }
@@ -1248,8 +1242,12 @@ nav #options {
 }
 
 /* Classic visual novel staging: characters always stand above the bottom dialogue box on desktop and mobile. */
-#talk {
+#game #talk,
+#game.dialogue #talk {
+  top: auto;
   bottom: clamp(12px, 2.4vh, 26px);
+  max-height: 42dvh;
+  overflow: auto;
   z-index: 3;
 }
 #cast {
@@ -1282,9 +1280,15 @@ nav #options {
   max-width: min(74vw, 560px);
 }
 @media (max-width: 720px) {
-  #talk {
+  #game #talk,
+  #game.dialogue #talk {
+    top: auto;
     bottom: max(10px, env(safe-area-inset-bottom));
     max-height: 44dvh;
+  }
+  .dialogue #townBtn svg {
+    display: block;
+    width: 16px;
   }
   #cast {
     gap: 4px;
@@ -1299,7 +1303,9 @@ nav #options {
   }
 }
 @media (max-height: 550px) {
-  #talk {
+  #game #talk,
+  #game.dialogue #talk {
+    top: auto;
     bottom: 8px;
     max-height: 42dvh;
   }

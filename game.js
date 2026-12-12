@@ -85,7 +85,7 @@ const t = (a) => a.split("|")[s.lang] ?? a.split("|")[0],
   ch = () => chapters[s.chapter],
   place = (n) => t(world.places[n][0]),
   name = (i) => t(world.people[i]);
-const path = (file) => "assets/" + file + ".webp?v=37",
+const path = (file) => "assets/" + file + ".webp?v=38",
   pos = (k) => world.nodes[k].slice(2 * s.view, 2 * s.view + 2),
   D = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const edges = {};
@@ -157,7 +157,7 @@ function song() {
   if (id !== playing) {
     serial++;
     audio.pause();
-    audio.src = "assets/" + id + ".mp3?v=37";
+    audio.src = "assets/" + id + ".mp3?v=38";
     playing = id;
     $("cue").hidden = true;
     audio.load();
@@ -532,6 +532,7 @@ function render() {
   if (bg < 0) town();
   song();
   syncStage();
+  requestAnimationFrame(syncStage);
 }
 function syncStage() {
   const head = document.querySelector("header");
