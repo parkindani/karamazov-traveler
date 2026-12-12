@@ -192,6 +192,10 @@ const world = {
     "가나의 불빛|Lights of Cana|Огни Каны",
     "담장 너머|Beyond the Fence|За оградой",
     "두 번째 목소리|A Second Voice|Второй голос",
+    "눈 위의 발자국|Tracks in the Snow|Следы на снегу",
+    "고백의 무게|The Weight of Confession|Тяжесть признания",
+    "기억의 새들|Birds of Memory|Птицы памяти",
+    "모크로예의 잔치|A Feast at Mokroye|Пир в Мокром",
   ],
   sources: [
     "https://ilibrary.ru/text/1199/index.html",
@@ -205,5 +209,5 @@ Object.assign(world, {
   sourcePage: "https://ilibrary.ru/text/1199/p.{id}/index.html",
   sourceNames: ["Русский · Ф. Достоевский", "English · C. Garnett"],
   quoteLabel: "|Garnett|Подлинник",
-  townTracks: [0, 0],
+  townTracks: [0, 13, 14, 1, 12, 6, 9, 11, 10, 8],
 });

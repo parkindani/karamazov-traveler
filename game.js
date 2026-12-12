@@ -38,16 +38,22 @@ let s = {
 try {
   Object.assign(s, JSON.parse(localStorage.getItem(world.key)));
 } catch {}
-if (s.version !== 2) {
+if (!s.version || s.version < 2) {
   if (!s.manualLocale) s.lang = defaultLanguage;
   s.seen = Array.from(
     { length: s.finished ? chapters.length : s.unlocked || 0 },
     (_, i) => i,
   );
-  if (s.mode === "scene") s.line = chapters[s.chapter].legacy?.[s.line] ?? 0;
+  if (s.mode === "scene") s.line = 0;
   delete s.unlocked;
   s.version = 2;
 }
+if (s.version !== 4) {
+  if (s.mode === "scene") s.line = 0;
+  s.version = 4;
+}
+if (s.chapter < 0 || s.chapter >= chapters.length) s.chapter = 0;
+if (s.line < 0 || s.line >= chapters[s.chapter].lines.length) s.line = 0;
 try {
   const manual = localStorage.getItem(world.key + "-lang");
   s.lang = ["0", "1", "2"].includes(manual)
@@ -79,7 +85,7 @@ const t = (a) => a.split("|")[s.lang] ?? a.split("|")[0],
   ch = () => chapters[s.chapter],
   place = (n) => t(world.places[n][0]),
   name = (i) => t(world.people[i]);
-const path = (file) => "assets/" + file + ".webp?v=21",
+const path = (file) => "assets/" + file + ".webp?v=37",
   pos = (k) => world.nodes[k].slice(2 * s.view, 2 * s.view + 2),
   D = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const edges = {};
@@ -126,22 +132,48 @@ let audio = new Audio(),
   background = -1;
 audio.loop = true;
 audio.volume = 0.43;
+let cueTimeout,
+  serial = 0;
+function cueName() {
+  if (!s.sound || audio.paused || audio.error) return;
+  $("cue").textContent = "♫  " + t(world.songs[playing]);
+  $("cue").hidden = false;
+  clearTimeout(cueTimeout);
+  cueTimeout = setTimeout(() => ($("cue").hidden = true), 3200);
+}
+audio.onplaying = cueName;
+function playbackFail() {
+  started = false;
+  $("cue").hidden = false;
+  $("cue").textContent = t(
+    "음악을 재생하려면 화면을 누르세요|Tap to resume music|Нажмите, чтобы включить музыку",
+  );
+}
 function song() {
   const id =
     s.mode === "scene"
       ? (ch().lines[s.line][6] ?? ch().song)
-      : world.townTracks[
-          s.finished ? world.townTracks.length - 1 : ch().season || 0
-        ];
+      : world.townTracks[s.finished ? world.townTracks.length - 1 : s.chapter];
   if (id !== playing) {
-    audio.src = "assets/" + id + ".mp3?v=21";
+    serial++;
+    audio.pause();
+    audio.src = "assets/" + id + ".mp3?v=37";
     playing = id;
+    $("cue").hidden = true;
+    audio.load();
   }
-  if (started && s.sound && audio.paused)
+  if (started && s.sound && audio.paused) {
+    const current = serial;
+    if (audio.error) audio.load();
     audio.play().catch((err) => {
-      if (err.name !== "AbortError") started = false;
+      if (current === serial && s.sound && err.name !== "AbortError")
+        playbackFail();
     });
-  if (!s.sound) audio.pause();
+  }
+  if (!s.sound) {
+    audio.pause();
+    $("cue").hidden = true;
+  }
   $("music").innerHTML = icon(s.sound ? "on" : "off");
   $("music").title =
     (s.sound
@@ -157,7 +189,12 @@ function start() {
     song();
   }
 }
-document.addEventListener("pointerdown", start);
+document.addEventListener("pointerdown", (e) => {
+  if (!e.target.closest("#music")) start();
+});
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#music")) start();
+});
 document.addEventListener("keydown", start);
 function toast(msg) {
   clearTimeout(timer);
@@ -293,11 +330,18 @@ function go(n, enter) {
     arrive();
   }
 }
+function leaveToTown() {
+  if (s.mode === "roam" || s.mode === "end") return;
+  walk = [];
+  arrival = null;
+  s.mode = s.finished ? "end" : "roam";
+  render();
+}
 function arrive() {
   if (typeof arrival === "string") s.mode = arrival;
   else if (arrival && world.places[s.node])
     s.mode = s.node === ch().to && !s.finished ? "scene" : "visit";
-  s.line = 0;
+  if (s.mode !== "scene" || s.line >= ch().lines.length) s.line = 0;
   arrival = null;
   render();
 }
@@ -371,9 +415,12 @@ function stage(bg, left, right, speaker) {
     $("room").replaceChildren(el);
   }
   background = bg;
+  const visibleCount = [left, right].filter((id) => world.sprites[id] != null).length;
+  $("cast").classList.toggle("solo", visibleCount === 1);
   [left, right].forEach((id, i) => {
     let el = $("cast").children[i],
       k = world.sprites[id];
+    el.hidden = k == null;
     el.style.visibility = k == null ? "hidden" : "visible";
     el.className =
       (speaker === id || (speaker !== left && speaker !== right)
@@ -407,7 +454,9 @@ function render() {
   );
   $("options").setAttribute("aria-label", t("언어|Language|Язык"));
   $("sceneLabel").textContent = t("장면 선택|Scenes|Сцены");
+  $("townLabel").textContent = t("마을로|Town|В город");
   $("readLabel").textContent = t("전문 읽기|Read text|Текст");
+  $("townBtn").hidden = ["roam", "end"].includes(m);
   $("read").hidden = m !== "scene" || !C.books;
   $("map").hidden = !["roam", "intro", "end"].includes(m);
   $("modes").hidden = !["roam", "intro", "end"].includes(m);
@@ -482,7 +531,22 @@ function render() {
     m === "scene" ? s.line + 1 + " / " + C.lines.length + "　" + label : label;
   if (bg < 0) town();
   song();
+  syncStage();
 }
+function syncStage() {
+  const head = document.querySelector("header");
+  const headH = head ? Math.ceil(head.getBoundingClientRect().bottom) : 76;
+  $("game").style.setProperty("--head-h", headH + "px");
+  if (!$("talk").hidden) {
+    const rect = $("talk").getBoundingClientRect();
+    const lift = Math.max(120, Math.ceil(innerHeight - rect.top) - 4);
+    $("game").style.setProperty("--talk-lift", lift + "px");
+  }
+}
+if (typeof ResizeObserver !== "undefined") {
+  new ResizeObserver(syncStage).observe($("talk"));
+}
+window.addEventListener("resize", syncStage);
 function chapter(i, direct = false) {
   s.chapter = i;
   s.line = 0;
@@ -572,6 +636,7 @@ document.addEventListener("pointerdown", (e) => {
   if (!$("languages").contains(e.target)) menu(false);
 });
 $("scenes").onclick = () => journal("scenes");
+$("townBtn").onclick = leaveToTown;
 for (let [i, k] of ["jrpg", "iso"].entries())
   $(k).onclick = () => {
     s.view = i;
@@ -713,6 +778,10 @@ $("journal").onclick = (e) => {
 document.addEventListener("keydown", (e) => {
   if ($("journal").open || $("reader").open || !$("options").hidden) return;
   let k = e.key.toLowerCase();
+  if (k === "escape" && !$("townBtn").hidden) {
+    leaveToTown();
+    return;
+  }
   if (k === "c") {
     journal("scenes");
     return;

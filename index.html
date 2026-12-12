@@ -12,11 +12,11 @@
     <link
       rel="preload"
       as="font"
-      href="assets/type.woff2?v=21"
+      href="assets/type.woff2?v=37"
       type="font/woff2"
       crossorigin
     />
-    <link rel="stylesheet" href="style.css?v=21" />
+    <link rel="stylesheet" href="style.css?v=37" />
   </head>
   <body>
     <svg width="0" height="0" style="position: absolute; width: 0; height: 0">
@@ -42,7 +42,7 @@
           id="land"
           alt=""
           draggable="false"
-          src="assets/village.webp?v=21"
+          src="assets/village.webp?v=37"
         />
         <div id="actors"></div>
         <div id="spots"></div>
@@ -88,6 +88,9 @@
           <button class="plate textbtn" id="scenes">
             <span data-i="list"></span><span id="sceneLabel"></span>
           </button>
+          <button class="plate textbtn" id="townBtn" hidden>
+            <span data-i="map"></span><span id="townLabel"></span>
+          </button>
           <button class="plate textbtn" id="read" hidden>
             <span data-i="book"></span><span id="readLabel"></span>
           </button>
@@ -126,6 +129,7 @@
           ><span id="next"></span
         ></span>
       </button>
+      <div id="cue" class="plate" hidden aria-live="polite"></div>
       <div id="notice" role="status"></div>
     </main>
     <dialog id="journal" class="plate"><div id="pages"></div></dialog>
@@ -137,9 +141,9 @@
       <div id="editions"></div>
       <article id="paper" tabindex="0"></article>
     </dialog>
-    <script src="world.js?v=21"></script>
-    <script src="story.js?v=21"></script>
-    <script src="game.js?v=21"></script>
-    <script src="reader.js?v=21"></script>
+    <script src="world.js?v=37"></script>
+    <script src="story.js?v=37"></script>
+    <script src="game.js?v=37"></script>
+    <script src="reader.js?v=37"></script>
   </body>
 </html>
