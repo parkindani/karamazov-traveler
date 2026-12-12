@@ -148,6 +148,8 @@ const world = {
     "그리스도|Christ|Христос",
     "대심문관|Grand Inquisitor|Великий инквизитор",
     "여행자의 기록|Travel journal|Записки путника",
+    "검사|Prosecutor|Прокурор",
+    "변호인|Defence counsel|Защитник",
   ],
   sprites: [
     null,
@@ -185,6 +187,11 @@ const world = {
     "겨울밤|Winter night|Зимняя ночь",
     "행렬|Procession|Шествие",
     "회상|Remembrance|Память",
+    "검은 말 한 필|A Black Horse|Вороная лошадь",
+    "결투의 아침|The Morning of the Duel|Утро поединка",
+    "가나의 불빛|Lights of Cana|Огни Каны",
+    "담장 너머|Beyond the Fence|За оградой",
+    "두 번째 목소리|A Second Voice|Второй голос",
   ],
   sources: [
     "https://ilibrary.ru/text/1199/index.html",
@@ -197,6 +204,6 @@ world.backgrounds.push(["study", 1, 1, 0, 16 / 9]);
 Object.assign(world, {
   sourcePage: "https://ilibrary.ru/text/1199/p.{id}/index.html",
   sourceNames: ["Русский · Ф. Достоевский", "English · C. Garnett"],
-  quoteLabel: "원문 번역|Garnett|Подлинник",
-  townTracks: [0, 5],
+  quoteLabel: "|Garnett|Подлинник",
+  townTracks: [0, 0],
 });

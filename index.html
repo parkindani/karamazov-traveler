@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -8,15 +8,15 @@
     />
     <meta name="theme-color" content="#211916" />
     <link rel="icon" href="data:," />
-    <title>까라마조프가의 형제들 · 여행자의 기록</title>
+    <title>The Brothers Karamazov</title>
     <link
       rel="preload"
       as="font"
-      href="assets/type.woff2"
+      href="assets/type.woff2?v=21"
       type="font/woff2"
       crossorigin
     />
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=21" />
   </head>
   <body>
     <svg width="0" height="0" style="position: absolute; width: 0; height: 0">
@@ -38,7 +38,12 @@
     </svg>
     <main id="game">
       <div id="world">
-        <img id="land" alt="" draggable="false" src="assets/village.webp" />
+        <img
+          id="land"
+          alt=""
+          draggable="false"
+          src="assets/village.webp?v=21"
+        />
         <div id="actors"></div>
         <div id="spots"></div>
       </div>
@@ -55,11 +60,37 @@
           ><span><span id="title"></span><small id="chapter"></small></span>
         </button>
         <nav>
-          <select id="lang" aria-label="Language" class="plate">
-            <option value="0">한국어</option>
-            <option value="1">English</option>
-            <option value="2">Русский</option>
-          </select>
+          <div id="languages">
+            <button
+              id="lang"
+              class="plate"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+              aria-controls="options"
+            >
+              <span id="locale"></span
+              ><svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="m3 6 5 5 5-5" />
+              </svg>
+            </button>
+            <div
+              class="plate"
+              id="options"
+              role="listbox"
+              aria-label="Language"
+              hidden
+            >
+              <button role="option" lang="ko">한국어</button
+              ><button role="option" lang="en">English</button
+              ><button role="option" lang="ru">Русский</button>
+            </div>
+          </div>
+          <button class="plate textbtn" id="scenes">
+            <span data-i="list"></span><span id="sceneLabel"></span>
+          </button>
+          <button class="plate textbtn" id="read" hidden>
+            <span data-i="book"></span><span id="readLabel"></span>
+          </button>
           <div class="plate" id="modes">
             <button id="jrpg"><span data-i="pixel"></span>JRPG</button
             ><button id="iso"><span data-i="cube"></span>쿼터뷰</button>
@@ -98,8 +129,17 @@
       <div id="notice" role="status"></div>
     </main>
     <dialog id="journal" class="plate"><div id="pages"></div></dialog>
-    <script src="world.js"></script>
-    <script src="story.js"></script>
-    <script src="game.js"></script>
+    <dialog id="reader" class="plate">
+      <div class="shelf">
+        <button id="shelfBack"></button
+        ><button id="readClose" aria-label="Close">×</button>
+      </div>
+      <div id="editions"></div>
+      <article id="paper" tabindex="0"></article>
+    </dialog>
+    <script src="world.js?v=21"></script>
+    <script src="story.js?v=21"></script>
+    <script src="game.js?v=21"></script>
+    <script src="reader.js?v=21"></script>
   </body>
 </html>

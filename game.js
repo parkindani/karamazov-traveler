@@ -7,8 +7,9 @@ const $ = (id) => document.getElementById(id),
       "M8 3h8v3h3v6h-3v2h4v5h-4v-2h-2v4h-4v-4H8v2H4v-5h4v-2H5V6h3ZM9 8v1m6-1v1",
     cube: "M12 2 2 8v9l10 5 10-5V8ZM2 8l10 5 10-5M12 13v9",
     full: "M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6",
-    on: "M10 18V5l10-2v13M10 9l10-2M10 18a3.5 2.5 0 1 1 0-.1M20 16a3.5 2.5 0 1 1 0-.1",
-    off: "M3 10v4h4l5 5V5l-5 5Zm13-1 6 6m0-6-6 6",
+    list: "M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5",
+    on: "M10 17V5h10v12M10 8h10M10 17a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0M20 17a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0",
+    off: "M4 9h4l5-4v14l-5-4H4zM16 10l5 5M21 10l-5 5",
     go: "M2 12h19M14 5l7 7-7 7",
   };
 const icon = (k) =>
@@ -19,18 +20,41 @@ document
   .querySelectorAll("[data-i]")
   .forEach((n) => (n.innerHTML = icon(n.dataset.i)));
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const locale = (navigator.language || navigator.languages?.[0] || "en")
+  .toLowerCase()
+  .split(/[-_]/)[0];
+const defaultLanguage = locale === "ko" ? 0 : locale === "ru" ? 2 : 1;
 let s = {
-  lang: 0,
+  lang: defaultLanguage,
   view: 0,
   chapter: 0,
   mode: "intro",
   line: 0,
   node: world.start,
-  unlocked: 0,
+  seen: [],
+  facing: 2,
   sound: true,
 };
 try {
   Object.assign(s, JSON.parse(localStorage.getItem(world.key)));
+} catch {}
+if (s.version !== 2) {
+  if (!s.manualLocale) s.lang = defaultLanguage;
+  s.seen = Array.from(
+    { length: s.finished ? chapters.length : s.unlocked || 0 },
+    (_, i) => i,
+  );
+  if (s.mode === "scene") s.line = chapters[s.chapter].legacy?.[s.line] ?? 0;
+  delete s.unlocked;
+  s.version = 2;
+}
+try {
+  const manual = localStorage.getItem(world.key + "-lang");
+  s.lang = ["0", "1", "2"].includes(manual)
+    ? Number(manual)
+    : s.manualLocale
+      ? s.lang
+      : defaultLanguage;
 } catch {}
 // Chapter links are temporary reading sessions. Never overwrite a saved walk.
 const linkChapter =
@@ -43,7 +67,7 @@ if (preview)
     line: 0,
     node: chapters[linkChapter].to,
     finished: false,
-    unlocked: linkChapter,
+    seen: [],
   });
 const save = () => {
   if (preview) return;
@@ -55,7 +79,7 @@ const t = (a) => a.split("|")[s.lang] ?? a.split("|")[0],
   ch = () => chapters[s.chapter],
   place = (n) => t(world.places[n][0]),
   name = (i) => t(world.people[i]);
-const path = (file) => "assets/" + file + ".webp",
+const path = (file) => "assets/" + file + ".webp?v=21",
   pos = (k) => world.nodes[k].slice(2 * s.view, 2 * s.view + 2),
   D = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const edges = {};
@@ -110,12 +134,12 @@ function song() {
           s.finished ? world.townTracks.length - 1 : ch().season || 0
         ];
   if (id !== playing) {
-    audio.src = "assets/" + id + ".mp3";
+    audio.src = "assets/" + id + ".mp3?v=21";
     playing = id;
   }
   if (started && s.sound && audio.paused)
-    audio.play().catch(() => {
-      started = false;
+    audio.play().catch((err) => {
+      if (err.name !== "AbortError") started = false;
     });
   if (!s.sound) audio.pause();
   $("music").innerHTML = icon(s.sound ? "on" : "off");
@@ -195,12 +219,35 @@ function town() {
   $("world").className = ch().lighting || "";
   camera();
 }
+// Eight compass headings, clockwise from east. Mirror the western views.
+function heading(a, b) {
+  const from = pos(a),
+    to = pos(b);
+  return (
+    (Math.round((Math.atan2(to[1] - from[1], to[0] - from[0]) * 4) / Math.PI) +
+      8) %
+    8
+  );
+}
+function face(direction) {
+  const art = hero.firstChild;
+  const frame = [1, -1, 0, -1, 1, 3, 2, 3][direction];
+  hero.dataset.facing = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"][direction];
+  art.classList.toggle("diagonal", frame === -1);
+  art.style.backgroundPosition =
+    frame === -1
+      ? "0 0"
+      : (frame % 2) * 100 + "% " + (frame >= 2 ? 100 : 0) + "%";
+  art.style.transform = [3, 4, 5].includes(direction) ? "scaleX(-1)" : "none";
+}
 function camera() {
   let pt = pos(s.node);
   if (walk.length) {
+    s.facing = heading(s.node, walk[0]);
     let goal = pos(walk[0]);
     pt = pt.map((v, i) => v + (goal[i] - v) * progress);
   }
+  face(s.facing);
   put(hero, pt);
   hero.classList.toggle("walk", !!walk.length);
   const w = innerWidth,
@@ -240,6 +287,7 @@ function go(n, enter) {
   arrival = enter;
   last = performance.now();
   if (!walk.length || reduced) {
+    if (walk.length) s.facing = heading(walk.at(-2) ?? s.node, n);
     walk = [];
     s.node = n;
     arrive();
@@ -268,6 +316,7 @@ function tick(now) {
       (Math.min(now - last, 60) * 0.29) /
       Math.max(1, D(pos(s.node), pos(walk[0])));
     if (progress >= 1) {
+      s.facing = heading(s.node, walk[0]);
       s.node = walk.shift();
       progress = 0;
       if (!walk.length) arrive();
@@ -295,7 +344,7 @@ function tick(now) {
 function resize() {
   $("weather").width = innerWidth;
   $("weather").height = innerHeight;
-  camera();
+  if (hero) camera();
 }
 function stage(bg, left, right, speaker) {
   const indoor = bg >= 0;
@@ -333,12 +382,15 @@ function stage(bg, left, right, speaker) {
     if (k == null) return;
     el.style.backgroundImage =
       "url(" +
-      path(typeof k === "string" ? k : "cast" + Math.floor(k / 4)) +
+      path(
+        (s.view ? "q" : "") +
+          (typeof k === "string" ? k : "cast" + Math.floor(k / 4)),
+      ) +
       ")";
     el.style.backgroundPosition =
       typeof k === "string"
-        ? "center"
-        : (k % 2) * 100 + "% " + (Math.floor(k / 2) % 2) * 100 + "%";
+        ? "center top"
+        : (k % 2) * 100 + "% " + (Math.floor(k / 2) % 2) * (100 / 1.032) + "%";
   });
 }
 function render() {
@@ -347,7 +399,19 @@ function render() {
   const C = ch(),
     m = s.mode;
   document.documentElement.lang = ["ko", "en", "ru"][s.lang];
-  $("lang").value = s.lang;
+  $("locale").textContent = languages[s.lang].textContent;
+  languages.forEach((el, i) => el.setAttribute("aria-selected", i === s.lang));
+  $("lang").setAttribute(
+    "aria-label",
+    t("언어|Language|Язык") + " · " + $("locale").textContent,
+  );
+  $("options").setAttribute("aria-label", t("언어|Language|Язык"));
+  $("sceneLabel").textContent = t("장면 선택|Scenes|Сцены");
+  $("readLabel").textContent = t("전문 읽기|Read text|Текст");
+  $("read").hidden = m !== "scene" || !C.books;
+  $("map").hidden = !["roam", "intro", "end"].includes(m);
+  $("modes").hidden = !["roam", "intro", "end"].includes(m);
+
   document.title = $("title").textContent = t(world.title);
   $("game").className = s.view ? "iso" : "";
   $("chapter").textContent = s.finished
@@ -410,23 +474,29 @@ function render() {
   $("portrait").style.backgroundPosition =
     ((id % 4) * 100) / 3 + "% " + (Math.floor(id / 4) * 100) / 3 + "%";
   $("speaker").textContent =
-    name(id) + (src ? "  ·  " + t(world.quoteLabel) : "");
+    name(id) +
+    (src && t(world.quoteLabel) ? "  ·  " + t(world.quoteLabel) : "");
   $("speech").textContent = t(line);
-  $("next").textContent = label;
-  town();
+  $("talk").scrollTop = 0;
+  $("next").textContent =
+    m === "scene" ? s.line + 1 + " / " + C.lines.length + "　" + label : label;
+  if (bg < 0) town();
   song();
 }
-function chapter(i) {
+function chapter(i, direct = false) {
   s.chapter = i;
   s.line = 0;
-  s.unlocked = Math.max(i, s.unlocked);
-  s.mode = "intro";
+  s.mode = direct ? "scene" : "intro";
+  if (direct) s.node = ch().to;
+  progress = 0;
+  arrival = null;
   s.finished = false;
   walk = [];
   render();
 }
 function advance() {
   if (s.mode === "scene" && ++s.line >= ch().lines.length) {
+    if (!s.seen.includes(s.chapter)) s.seen.push(s.chapter);
     if (s.chapter + 1 < chapters.length) return chapter(s.chapter + 1);
     s.finished = true;
     s.mode = "end";
@@ -450,17 +520,62 @@ function advance() {
 $("talk").onclick = advance;
 $("room").onclick = advance;
 $("mission").onclick = () => (s.finished ? journal() : go(ch().to, true));
-$("lang").onchange = (e) => {
-  s.lang = +e.target.value;
-  render();
-  e.target.blur();
-};
+const languages = [...$("options").children];
+function menu(open, focus = false) {
+  $("options").hidden = !open;
+  $("lang").setAttribute("aria-expanded", open);
+  if (open) languages[s.lang].focus({ preventScroll: true });
+  else if (focus) $("lang").focus({ preventScroll: true });
+}
+$("lang").onclick = () => menu($("options").hidden);
+languages.forEach(
+  (el, i) =>
+    (el.onclick = () => {
+      s.lang = i;
+      s.manualLocale = true;
+      try {
+        localStorage.setItem(world.key + "-lang", String(i));
+      } catch {}
+      menu(false, true);
+      render();
+    }),
+);
+$("languages").addEventListener("keydown", (e) => {
+  const k = e.key;
+  if (!["ArrowDown", "ArrowUp", "Escape", "Home", "End", "Tab"].includes(k))
+    return;
+  if (k === "Tab") {
+    menu(false);
+    return;
+  }
+  e.preventDefault();
+  e.stopPropagation();
+  if (k === "Escape") {
+    menu(false, true);
+    return;
+  }
+  if ($("options").hidden) {
+    menu(true);
+    return;
+  }
+  const index = languages.indexOf(document.activeElement);
+  languages[
+    k === "Home"
+      ? 0
+      : k === "End"
+        ? languages.length - 1
+        : (index + (k === "ArrowUp" ? -1 : 1) + languages.length) %
+          languages.length
+  ].focus();
+});
+document.addEventListener("pointerdown", (e) => {
+  if (!$("languages").contains(e.target)) menu(false);
+});
+$("scenes").onclick = () => journal("scenes");
 for (let [i, k] of ["jrpg", "iso"].entries())
   $(k).onclick = () => {
     s.view = i;
     render();
-    if (s.mode === "scene")
-      toast(t("마을 시점 변경|Town view changed|Вид города изменён"));
   };
 $("music").onclick = () => {
   s.sound = !s.sound;
@@ -489,7 +604,25 @@ function journal(map = false) {
     p.append(el);
     return el;
   };
-  if (map) {
+  const showChapters = () =>
+    chapters.forEach((c, i) => {
+      const entry = button(p, "list sceneItem", "", () => {
+        dialog.close();
+        chapter(i, true);
+      });
+      const num = document.createElement("small");
+      num.textContent = String(i + 1).padStart(2, "0");
+      const title = document.createElement("span");
+      title.textContent = t(c.title);
+      const mark = document.createElement("small");
+      mark.textContent = s.seen.includes(i) ? "✓" : "›";
+      entry.append(num, title, mark);
+      entry.setAttribute("aria-current", i === s.chapter);
+    });
+  if (map === "scenes") {
+    p.querySelector("h2").textContent = t("장면 선택|Scenes|Сцены");
+    showChapters();
+  } else if (map) {
     const can = ["roam", "end", "intro"].includes(s.mode);
     add(
       "p",
@@ -549,29 +682,12 @@ function journal(map = false) {
         "장소나 인물을 누르세요. 아래 목적지를 누르면 자동으로 걸어갑니다. 대화 중에 이 수첩을 열면 발췌한 원문을 볼 수 있습니다.|Select a place or person. Tap the destination below to walk there. Open this journal during a quotation to see the original.|Выберите место или человека. Нажмите внизу на цель пути. Откройте дневник во время цитаты, чтобы увидеть оригинал.",
       ),
     );
-    add(
-      "small",
-      t("장 선택 · 읽은 장 다시 보기|Chapters · Replay|Главы · Повтор"),
-    );
-    chapters.forEach((c, i) => {
-      const available = i <= s.unlocked,
-        b = button(
-          p,
-          "list",
-          (i === s.chapter ? "◆ " : "") +
-            (i + 1) +
-            ". " +
-            t(c.title) +
-            (available ? "" : "  ·  ◇"),
-          () => {
-            dialog.close();
-            s.node = i ? chapters[i - 1].to : world.start;
-            chapter(i);
-          },
-        );
-      b.disabled = !available;
-      if (i < s.unlocked || s.finished) add("p", t(c.summary));
-    });
+    add("small", t("장면 선택|Scenes|Сцены"));
+    showChapters();
+    for (const i of [...s.seen].sort((a, b) => a - b)) {
+      add("small", t(chapters[i].title));
+      add("p", t(chapters[i].summary));
+    }
     add("p", "♫ " + t(world.songs[playing]));
     add("small", t(world.note));
     let row = add("div", "");
@@ -586,6 +702,7 @@ function journal(map = false) {
     });
   }
   dialog.showModal();
+  dialog.scrollTop = 0;
   p.parentElement.scrollTop = 0;
 }
 $("book").onclick = () => journal();
@@ -594,9 +711,13 @@ $("journal").onclick = (e) => {
   if (e.target === $("journal")) $("journal").close();
 };
 document.addEventListener("keydown", (e) => {
-  if ($("journal").open || e.target.tagName === "SELECT") return;
+  if ($("journal").open || $("reader").open || !$("options").hidden) return;
   let k = e.key.toLowerCase();
-  if (k === "j" || k === "m") {
+  if (k === "c") {
+    journal("scenes");
+    return;
+  }
+  if (k === "j" || (k === "m" && !$("map").hidden)) {
     journal(k === "m");
     return;
   }
@@ -610,6 +731,10 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     if (!$("talk").hidden) advance();
     else if (!walk.length) $("mission").click();
+    return;
+  }
+  if (k === "arrowright" && s.mode === "scene") {
+    advance();
     return;
   }
   if (k === "arrowleft" && s.mode === "scene" && s.line) {
