@@ -1,0 +1,225 @@
+"use strict";
+const $=id=>document.getElementById(id), icons={
+book:"M12 6Q7 2 2 4v15q5-2 10 2 5-4 10-2V4q-5-2-10 2v15 M5 8l4 1M5 12l4 1M15 9l4-1M15 13l4-1",
+map:"M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17M15 5v17",
+pixel:"M8 3h8v3h3v6h-3v2h4v5h-4v-2h-2v4h-4v-4H8v2H4v-5h4v-2H5V6h3ZM9 8v1m6-1v1",
+cube:"M12 2 2 8v9l10 5 10-5V8ZM2 8l10 5 10-5M12 13v9",
+full:"M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6",
+on:"M10 18V5l10-2v13M10 9l10-2M10 18a3.5 2.5 0 1 1 0-.1M20 16a3.5 2.5 0 1 1 0-.1",
+off:"M3 10v4h4l5 5V5l-5 5Zm13-1 6 6m0-6-6 6",
+go:"M2 12h19M14 5l7 7-7 7"
+};
+const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[k]+'"/></svg>';
+document.querySelectorAll('[data-i]').forEach(n=>n.innerHTML=icon(n.dataset.i));
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let s={lang:0,view:0,chapter:0,mode:"intro",line:0,node:world.start,unlocked:0,sound:true};
+try{Object.assign(s,JSON.parse(localStorage.getItem(world.key)))}catch{}
+const save=()=>{try{localStorage.setItem(world.key,JSON.stringify(s))}catch{}};
+const t=a=>a.split("|")[s.lang]??a.split("|")[0],ch=()=>chapters[s.chapter],place=n=>t(world.places[n][0]),name=i=>t(world.people[i]);
+const path=file=>'assets/'+file+'.webp', pos=k=>world.nodes[k].slice(2*s.view,2*s.view+2), D=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const edges={};
+for(let k in world.nodes)edges[k]=[];
+for(let path of world.paths){let ns=path.split(" ");ns.slice(1).forEach((n,i)=>{edges[n].push(ns[i]);edges[ns[i]].push(n)})}
+function route(a,b){
+ let dist={[a]:0},prev={},open=new Set([a]);
+ while(open.size){
+ let k=[...open].sort((u,v)=>dist[u]-dist[v])[0];open.delete(k);
+ if(k===b)break;
+ for(let n of edges[k]){let d=dist[k]+D(pos(k),pos(n));if(d<(dist[n]??Infinity)){prev[n]=k;dist[n]=d;open.add(n)}}}
+ let r=[];for(let n=b;n!==a&&n;n=prev[n])r.unshift(n);return r
+}
+let audio=new Audio(),started=false,playing=-1,timer,walk=[],arrival=null,last=0,progress=0,hero,scale=1,pan=[0,0],background=-1;
+audio.loop=true;audio.volume=.43;
+function song(){
+ const id=s.mode==='scene'?(ch().lines[s.line][6]??ch().song):s.mode==='end'?5:ch().season?5:0;
+ if(id!==playing){audio.src='assets/'+id+'.mp3';playing=id}
+ if(started&&s.sound&&audio.paused)audio.play().catch(()=>{started=false});
+ if(!s.sound)audio.pause();
+ $('music').innerHTML=icon(s.sound?'on':'off');
+ $('music').title=(s.sound?t('음악 끄기|Mute|Выключить звук'):t('음악 켜기|Play music|Включить звук'))+' · '+t(world.songs[id]);
+ $('music').setAttribute("aria-label",$('music').title)
+}
+function start(){if(!started){started=true;song()}}
+document.addEventListener('pointerdown',start);document.addEventListener('keydown',start);
+function toast(msg){clearTimeout(timer);$('notice').textContent=msg;$('notice').style.opacity=1;timer=setTimeout(()=>$('notice').style.opacity=0,1800)}
+function put(e,[x,y]){e.style.left=x+'px';e.style.top=y+'px'}
+function actor(point,id){
+ const el=document.createElement('div'),art=document.createElement('span'),k=world.walkers.indexOf(id);
+ el.className='actor'+(id===0?' hero':'');el.append(art);
+ art.style.backgroundPosition=(k%3*50)+'% '+(k>2?100:0)+'%';
+ if(id!==0&&point[0]>pos(world.start)[0])art.style.transform='scaleX(-1)';
+ put(el,point);$('actors').append(el);return el
+}
+function button(parent,cls,text,fn){const b=document.createElement("button");b.className=cls;b.textContent=text;b.onclick=fn;parent.append(b);return b}
+function town(){
+ $('land').src=path(world.maps[ch().season||0][s.view]);
+ $('spots').replaceChildren();$('actors').replaceChildren();
+ for(let [k,p] of Object.entries(world.places)){
+ const [x,y]=pos(k),b=button($('spots'),'spot'+(ch().to===k&&s.mode!=='end'?' goal':''),place(k),()=>go(k,true));
+ put(b,[x,y-p[4]]);b.dataset.place=k;
+ }
+ for(let [i,[k,id,off]] of world.locals.entries()){
+ const [x,y]=pos(k),pt=[x+off,y];actor(pt,id);
+ const b=button($('spots'),'npc','',()=>go(k,'npc'+i));put(b,pt);b.title=name(id);b.setAttribute('aria-label',name(id));if(i===0&&s.mode!=='end')b.innerHTML='<b>!</b>';
+ }
+ hero=actor(pos(s.node),0);
+ $('world').className=ch().lighting||'';
+ camera()
+}
+function camera(){
+ let pt=pos(s.node);
+ if(walk.length){let goal=pos(walk[0]);pt=pt.map((v,i)=>v+(goal[i]-v)*progress)}
+ put(hero,pt);hero.classList.toggle("walk",!!walk.length);
+ const w=innerWidth,h=innerHeight;scale=Math.max(w/1085,h/695,Math.min(1.26,w/410));
+ const f=s.mode==='intro'?.54:.56;
+ pan=[Math.min(0,Math.max(w-1200*scale,w*.5-pt[0]*scale)),Math.min(0,Math.max(h-800*scale,h*f-pt[1]*scale))];
+ $('world').style.transform='translate('+pan[0]+'px,'+pan[1]+'px) scale('+scale+')';
+ $('world').style.setProperty('--fs',Math.max(10,14/scale)+'px');
+ for(const el of $('spots').querySelectorAll('.spot')){
+  const x=parseFloat(el.style.left)*scale+pan[0], y=parseFloat(el.style.top)*scale+pan[1];
+  const padding=el.offsetWidth*scale/2+3;
+  el.style.visibility=x<padding||x>innerWidth-padding||y<(innerWidth<720?153:85)||y>innerHeight-10?'hidden':'visible'
+ }
+}
+function go(n,enter){
+ if(walk.length&&progress>.5)s.node=walk[0];
+ $('journal').close();if(!['intro','roam','end'].includes(s.mode))return;
+ if(s.mode==='intro'){s.mode='roam';render()}
+ walk=route(s.node,n);progress=0;arrival=enter;last=performance.now();
+ if(!walk.length||reduced){walk=[];s.node=n;arrive()}
+}
+function arrive(){
+ if(typeof arrival==='string')s.mode=arrival;
+ else if(arrival&&world.places[s.node])s.mode=s.node===ch().to&&!s.finished?'scene':'visit';
+ s.line=0;arrival=null;render()
+}
+$('world').onclick=e=>{
+ if(e.target.closest('button'))return;
+ let pt=[(e.clientX-pan[0])/scale,(e.clientY-pan[1])/scale];
+ let n=Object.keys(world.nodes).sort((a,b)=>D(pos(a),pt)-D(pos(b),pt))[0];go(n,!!world.places[n]&&D(pt,pos(n))<46)
+};
+function tick(now){
+ if(walk.length&&!$('journal').open){
+ progress+=Math.min(now-last,60)*.29/Math.max(1,D(pos(s.node),pos(walk[0])));
+ if(progress>=1){s.node=walk.shift();progress=0;if(!walk.length)arrive()}
+ camera()
+ }
+ last=now;
+ if(!reduced&&!$('world').hidden){
+ const e=$('weather'),ctx=e.getContext('2d');ctx.clearRect(0,0,e.width,e.height);
+ const cold=ch().season;ctx.fillStyle=cold?'#fff9':'#ffe79288';
+ for(let i=1;i<(cold?110:36);i++){
+ const x=(i*355.72+Math.sin(i+now/2400)*23+now*.009)%e.width,y=(i*227.4+now*(cold?.047:.012)*(i%3+1)*.5)%e.height;
+ ctx.fillRect(x,y,1+i%3,1+i%2)
+ }}
+ requestAnimationFrame(tick)
+}
+function resize(){$('weather').width=innerWidth;$('weather').height=innerHeight;camera()}
+function stage(bg,left,right,speaker){
+ const indoor=bg>=0;$('world').hidden=indoor;$('room').hidden=!indoor;$('cast').hidden=!indoor;$('weather').hidden=indoor;
+ if(background!==bg&&indoor){
+ let [f,w,h,id,ar]=world.backgrounds[bg],el=document.createElement("div");
+ el.style.setProperty("--ar",ar);
+ el.style.background='url('+path(f)+') '+(id%w*100/Math.max(w-1,1))+'% '+(Math.floor(id/w)*100/Math.max(h-1,1))+'% / '+w*100+'% '+h*100+'%';
+ $('room').replaceChildren(el)
+ }
+ background=bg;
+ [left,right].forEach((id,i)=>{
+ let el=$('cast').children[i],k=world.sprites[id];
+ el.style.visibility=k==null?"hidden":"visible";el.className=(speaker===id||speaker!==left&&speaker!==right?"lit ":"")+(typeof k==="string"?"visitor":"");
+ if(k==null)return;
+ el.style.backgroundImage='url('+path(typeof k==="string"?k:"cast"+Math.floor(k/4))+')';
+ el.style.backgroundPosition=typeof k==="string"?'center':(k%2*100)+'% '+(Math.floor(k/2)%2*100)+'%'
+ })
+}
+function render(){
+ if(s.mode!=="roam")$("notice").style.opacity=0;save();const C=ch(),m=s.mode;
+ document.documentElement.lang=['ko','en','ru'][s.lang];$('lang').value=s.lang;document.title=$('title').textContent=t(world.title);
+ $('game').className=s.view?'iso':'';
+ $('chapter').textContent=(s.finished?t("여행의 끝|Epilogue|Эпилог"):t('제'+(s.chapter+1)+'장|Chapter '+(s.chapter+1)+'|Глава '+(s.chapter+1))+' · '+t(C.title));
+ $('book').title=t('여행 수첩|Journal|Дневник')+' (J)';
+ $('jrpg').setAttribute('aria-pressed',!s.view);$('iso').setAttribute('aria-pressed',!!s.view);
+ $('iso').lastChild.nodeValue=t("쿼터뷰|Isometric|Изометрия");
+ for(let [k,v] of Object.entries({map:"마을 지도|Town map|Карта",full:"전체 화면|Fullscreen|Во весь экран"})){$(k).title=t(v);$(k).setAttribute('aria-label',t(v))}
+ let row=[0,C.intro,-1],label=t('마을 둘러보기|Explore town|В город'),talk=m!=='roam'&&m!=='end';
+ if(m==='scene'){
+ row=C.lines[s.line];label=s.line+1<C.lines.length?t('다음|Next|Далее'):s.chapter===chapters.length-1?t("여행 마치기|End journey|Завершить путь"):t('다음 장으로|Next chapter|Следующая глава')
+ }else if(m==='visit'||m.startsWith("npc")){
+ if(m==='visit'){const [,bg,id,line]=world.places[s.node];row=[id,line,bg]}
+ else {const [,id,,,line]=world.locals[Number(m.slice(3))];row=[id,Number(m.slice(3))===0&&!s.finished?C.hint:line,-1]}
+ label=t("돌아가기|Return|Назад")
+ }
+ if(!talk)row=[0,"",-1];
+ const [id,line,bg,l,r,src]=row;
+ $('game').classList.toggle('dialogue',m==='scene');
+ $('game').classList.toggle('reading',talk);
+ stage(bg,l,r,id);
+ $('where').hidden=bg<0||m==='scene';$('where').textContent=world.places[s.node]?place(s.node):"";
+ $('talk').hidden=!talk;$('mission').hidden=talk;
+ $('mission').innerHTML=s.finished?t("여행 수첩 열기|Open journal|Открыть дневник"):'<b>'+t(C.time)+'</b> ◆ '+place(C.to)+icon('go');
+ $('portrait').hidden=m==='scene'||id>15;
+ $('portrait').style.backgroundPosition=(id%4*100/3)+'% '+(Math.floor(id/4)*100/3)+'%';
+ $('speaker').textContent=name(id)+(src?'  ·  '+t("원문 번역|Garnett|Подлинник"):"");
+ $('speech').textContent=t(line);$('next').textContent=label;
+ town();song()
+}
+function chapter(i){s.chapter=i;s.line=0;s.unlocked=Math.max(i,s.unlocked);s.mode='intro';s.finished=false;walk=[];render()}
+function advance(){
+ if(s.mode==='scene'&&++s.line>=ch().lines.length){
+ if(s.chapter+1<chapters.length)return chapter(s.chapter+1);
+ s.finished=true;s.mode='end';s.line=0;render();journal();return
+ }
+ if(s.mode!=='scene'){
+ const hint=s.mode==='intro'&&s.chapter===0;
+ s.mode=s.finished?'end':'roam';
+ if(hint)toast(t('인물이나 장소를 눌러 이동하세요.|Tap a person or place to walk there.|Нажмите на человека или место.'));
+ }
+ render()
+}
+$('talk').onclick=advance;$('room').onclick=advance;
+$('mission').onclick=()=>s.finished?journal():go(ch().to,true);
+$('lang').onchange=e=>{s.lang=+e.target.value;render();e.target.blur()};
+for(let [i,k] of ['jrpg','iso'].entries())$(k).onclick=()=>{s.view=i;render();if(s.mode==='scene')toast(t('마을 시점 변경|Town view changed|Вид города изменён'))};
+$('music').onclick=()=>{s.sound=!s.sound;song();save();toast(s.sound?t(world.songs[playing]):t('음악 꺼짐|Muted|Без звука'))};
+$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
+if(!document.fullscreenEnabled)$('full').hidden=true;
+function journal(map=false){
+ const dialog=$('journal'),p=$('pages');p.innerHTML='<button id="close" aria-label="'+t("닫기|Close|Закрыть")+'">×</button><h2>'+t(map?world.town:"여행 수첩|Journal|Дневник")+'</h2>';
+ $('close').onclick=()=>dialog.close();
+ const add=(tag,txt)=>{let el=document.createElement(tag);el.textContent=txt;p.append(el);return el};
+ if(map){
+ const can=['roam','end','intro'].includes(s.mode);
+ add("p",can?t('장소를 선택하면 길을 따라 걸어갑니다.|Choose a place to walk there.|Выберите место, чтобы дойти до него.'):t('대화를 마치면 이동할 수 있습니다.|Finish the conversation to travel.|Закончите разговор, чтобы идти дальше.'));
+ for(let k of Object.keys(world.places).sort((a,b)=>Number(b===ch().to)-Number(a===ch().to))){
+ const b=button(p,"list",(!s.finished&&ch().to===k?'◆ ':'')+place(k)+(s.node===k?' • '+t('현재 위치|Here|Вы здесь'):''),()=>go(k,true));b.disabled=!can}
+ }else{
+ add('small',t(world.town)+' · '+t(ch().time));add('p',t(world.blurb));
+ add('p',t("장소나 인물을 누르세요. 아래 목적지를 누르면 자동으로 걸어갑니다. 진행은 이 기기에 저장됩니다.|Select a place or person. Tap the destination below to walk there. Progress saves on this device.|Выберите место или человека. Нажмите внизу на цель пути. Игра сохраняется на этом устройстве."));
+ add('small',t("장 선택 · 읽은 장 다시 보기|Chapters · Replay|Главы · Повтор"));
+ chapters.forEach((c,i)=>{
+ const available=i<=s.unlocked,b=button(p,'list',(i===s.chapter?'◆ ':'')+(i+1)+'. '+t(c.title)+(available?'':'  ·  ◇'),()=>{dialog.close();s.node=i?chapters[i-1].to:world.start;chapter(i)});b.disabled=!available;
+ if(i<s.unlocked||s.finished)add('p',t(c.summary))
+ });
+ add('p','♫ '+t(world.songs[playing]));add('small',t(world.note));
+ let row=add("div","");row.className="row";
+ world.sources.forEach((u,i)=>{let a=document.createElement('a');a.href=u;a.target="_blank";a.rel="noopener";a.textContent=i?"English · C. Garnett":"Русский · Ф. Достоевский";row.append(a)})
+ }
+ dialog.showModal();p.parentElement.scrollTop=0
+}
+$('book').onclick=()=>journal();$('map').onclick=()=>journal(true);
+$('journal').onclick=e=>{if(e.target===$('journal'))$('journal').close()};
+document.addEventListener('keydown',e=>{
+ if($('journal').open||e.target.tagName==='SELECT')return;
+ let k=e.key.toLowerCase();
+ if(k==='j'||k==='m'){journal(k==='m');return}
+ if((k===' '||k==='enter')&&!e.repeat){
+ if(e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible')&&e.target!==$('talk'))return;
+ e.preventDefault();if(!$('talk').hidden)advance();else if(!walk.length)$('mission').click();return
+ }
+ if(k==='arrowleft'&&s.mode==='scene'&&s.line){s.line--;render();return}
+ if(s.mode!=='roam'&&s.mode!=='end'||walk.length)return;
+ const dir={arrowleft:[-1,0],arrowright:[1,0],arrowup:[0,-1],arrowdown:[0,1]}[k];
+ if(dir){const p=pos(s.node),rank=n=>pos(n).reduce((sum,v,i)=>sum+(v-p[i])*dir[i],0)/D(p,pos(n));const n=edges[s.node].slice().sort((a,b)=>rank(b)-rank(a))[0];if(rank(n)>.1)go(n,!!world.places[n])}
+});
+addEventListener("resize",resize);render();resize();requestAnimationFrame(tick)
+
