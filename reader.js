@@ -20,7 +20,7 @@
     if (!loaded)
       loaded = new Promise((ok, fail) => {
         const script = add("script", "", document.body);
-        script.src = "assets/books.js?v=38";
+        script.src = "assets/books.js?v=39";
         script.onload = () => {
           collection = window.novelLibrary;
           ok();

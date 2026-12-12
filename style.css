@@ -1,6 +1,6 @@
 @font-face {
   font-family: Novel;
-  src: url(assets/type.woff2?v=38);
+  src: url(assets/type.woff2?v=39);
 }
 * {
   box-sizing: border-box;
@@ -365,7 +365,7 @@ nav .plate {
 #portrait {
   height: clamp(105px, 10vw, 146px);
   aspect-ratio: 1;
-  background: url(assets/faces.webp?v=38) 0 0/400% 400%;
+  background: url(assets/faces.webp?v=39) 0 0/400% 400%;
   border: 1px solid #cfaa69;
   box-shadow: 0 0 0 3px #160f14;
   image-rendering: pixelated;
@@ -644,7 +644,7 @@ dialog small {
   display: block;
   width: 100%;
   height: 100%;
-  background: url(assets/walkers.webp?v=38) 0 0/300% 200%;
+  background: url(assets/walkers.webp?v=39) 0 0/300% 200%;
   filter: url(#matte);
   image-rendering: auto;
 }
@@ -721,7 +721,7 @@ dialog small {
 }
 
 .iso .actor span {
-  background-image: url(assets/walkiso.webp?v=38);
+  background-image: url(assets/walkiso.webp?v=39);
   filter: none;
 }
 .iso .actor {
@@ -754,15 +754,15 @@ dialog small {
 
 /* Town art follows the traveler's heading. */
 .actor.hero span:not(.diagonal) {
-  background-image: url(assets/newwalkers.webp?v=38);
+  background-image: url(assets/newwalkers.webp?v=39);
   background-size: 200% 200%;
   filter: none;
 }
 .iso .actor.hero span:not(.diagonal) {
-  background-image: url(assets/newwalkiso.webp?v=38);
+  background-image: url(assets/newwalkiso.webp?v=39);
 }
 .iso #portrait {
-  background-image: url(assets/qfaces.webp?v=38);
+  background-image: url(assets/qfaces.webp?v=39);
 }
 /* Stand the two portraits on a fixed baseline, including when the active speaker changes. */
 #cast {
@@ -1241,75 +1241,197 @@ nav #options {
   }
 }
 
-/* Classic visual novel staging: characters always stand above the bottom dialogue box on desktop and mobile. */
+/* ADV visual novel staging (Ren'Py-style defaults):
+   - the dialogue box has a FIXED height, so text length never moves anything;
+   - sprites are sized from the viewport, anchored at a fixed baseline, and the box overlaps their lower body;
+   - a quick menu (back / log) lives inside the box. */
+#game {
+  --box-w: min(92vw, max(1180px, 62vw));
+  --box-h: clamp(176px, 25dvh, 340px);
+  --box-b: clamp(10px, 2.2dvh, 26px);
+  --box-pad: clamp(16px, 1.6vw, 26px);
+  --sprite-b: 0px;
+  --sh-max: min(90dvh, calc(100dvh - var(--head-h, 90px) - 6px));
+  --sw-max: 56vw;
+  --sw-solo: 80vw;
+  --sw: min(calc(var(--sh-max) / 0.968), var(--sw-max));
+  --ov: max(0px, calc(2 * var(--sw) - 98vw));
+}
 #game #talk,
 #game.dialogue #talk {
   top: auto;
-  bottom: clamp(12px, 2.4vh, 26px);
-  max-height: 42dvh;
-  overflow: auto;
+  bottom: var(--box-b);
+  left: 50%;
+  transform: translateX(-50%);
+  width: var(--box-w);
+  height: var(--box-h);
+  max-height: none;
+  overflow: hidden;
+  padding: var(--box-pad);
+  align-items: stretch;
   z-index: 3;
 }
+#game #words {
+  min-height: 0;
+  overflow: hidden;
+}
+#game #speech {
+  font-size: clamp(17px, 1.1vw + 0.4dvh, 28px);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #a7864b transparent;
+}
+#game #next {
+  flex: none;
+  min-height: 26px;
+  margin-top: 0;
+}
+#game #portrait {
+  align-self: flex-start;
+  max-height: 100%;
+}
 #cast {
+  inset: 0 0 var(--sprite-b);
+  width: 100%;
+  height: auto;
+  padding: 0;
+  gap: 0;
   z-index: 2;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  gap: clamp(8px, 3vw, 7dvh);
-  padding-top: var(--head-h, 76px);
-  padding-bottom: var(--talk-lift, clamp(168px, 25dvh, 240px));
   overflow: hidden;
-  box-sizing: border-box;
 }
-#cast > div {
+#cast > div,
+#cast > div.visitor,
+#cast.solo > div {
   position: relative;
   flex: none;
-  width: min(46vw, calc((100dvh - var(--talk-lift, 210px) - var(--head-h, 76px) - 8px) / 0.968));
-  max-width: min(46vw, 560px);
+  width: var(--sw);
+  max-width: none;
   aspect-ratio: 1 / 0.968;
 }
-#cast > div.visitor {
-  width: min(44vw, calc((100dvh - var(--talk-lift, 210px) - var(--head-h, 76px) - 8px) / 0.968));
-  max-width: min(44vw, 520px);
+#cast > div + div {
+  margin-left: calc(-1 * var(--ov));
+}
+#cast.solo {
+  --sw: min(calc(var(--sh-max) / 0.968), var(--sw-solo));
+}
+#cast.solo > div {
+  margin-left: 0;
+}
+#cast > div.lit {
+  z-index: 1;
 }
 #cast > div[hidden] {
   display: none;
 }
-#cast.solo > div {
-  width: min(74vw, calc((100dvh - var(--talk-lift, 210px) - var(--head-h, 76px) - 8px) / 0.968));
-  max-width: min(74vw, 560px);
+#quick {
+  position: absolute;
+  z-index: 4;
+  bottom: calc(var(--box-b) + var(--box-pad) - 6px);
+  left: calc(50% - var(--box-w) / 2 + var(--box-pad) - 8px);
+  display: flex;
+  gap: 2px;
+  font: 600 13px system-ui;
+  color: var(--gold);
 }
-@media (max-width: 720px) {
-  #game #talk,
-  #game.dialogue #talk {
-    top: auto;
-    bottom: max(10px, env(safe-area-inset-bottom));
-    max-height: 44dvh;
+#quick button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 3px;
+}
+#quick button:hover {
+  background: #ffd78418;
+}
+#quick button:disabled {
+  opacity: 0.38;
+  cursor: default;
+  filter: none;
+  background: none;
+}
+#quick svg {
+  width: 15px;
+  height: 15px;
+}
+#notice {
+  bottom: calc(var(--box-b) + var(--box-h) + 14px);
+}
+/* Portrait phones and tablets: width is the constraint, so sprites overlap a little and
+   bleed past the screen edge, and stand on a baseline hidden behind the box. */
+@media (max-aspect-ratio: 4/5) {
+  #game {
+    --box-w: 94vw;
+    --box-h: clamp(190px, 28dvh, 290px);
+    --box-b: max(10px, env(safe-area-inset-bottom));
+    --box-pad: 16px;
+    --sw: 82vw;
+    --ov: 30vw;
+    --sw-solo: 96vw;
+    --sprite-b: calc(var(--box-b) + var(--box-h) - 82vw * 0.968 * 0.26);
   }
-  .dialogue #townBtn svg {
-    display: block;
-    width: 16px;
+  #cast.solo {
+    --sw: var(--sw-solo);
   }
-  #cast {
-    gap: 4px;
-  }
-  #cast > div {
-    width: min(49vw, calc((100dvh - var(--talk-lift, 190px) - var(--head-h, 112px) - 6px) / 0.968));
-    max-width: 49vw;
-  }
-  #cast.solo > div {
-    width: min(80vw, calc((100dvh - var(--talk-lift, 190px) - var(--head-h, 112px) - 6px) / 0.968));
-    max-width: 80vw;
+  #quick {
+    font-size: 12px;
   }
 }
-@media (max-height: 550px) {
-  #game #talk,
-  #game.dialogue #talk {
-    top: auto;
-    bottom: 8px;
-    max-height: 42dvh;
+/* Short landscape screens (phones turned sideways). */
+@media (max-height: 550px) and (min-aspect-ratio: 1/1) {
+  #game {
+    --box-w: min(94vw, 980px);
+    --box-h: clamp(112px, 36dvh, 176px);
+    --box-b: 8px;
+    --box-pad: 12px;
+    --sh-max: calc(100dvh - var(--head-h, 56px) - 2px);
+    --sw-max: 50vw;
   }
-  #cast > div {
-    width: min(40vw, calc((100dvh - var(--talk-lift, 130px) - var(--head-h, 58px) - 4px) / 0.968));
+  #quick {
+    font-size: 11px;
   }
+}
+/* Backlog and resume prompt (shared journal dialog). */
+#journal .logItem {
+  display: grid;
+  gap: 4px;
+  padding: 12px 8px;
+}
+#journal .logItem small {
+  color: #e9c77f;
+  font-weight: bold;
+}
+#journal .logItem span {
+  line-height: 1.6;
+  color: #fff3d7;
+}
+#journal .logItem[aria-current="true"] {
+  background: #ffd78412;
+  box-shadow: inset 3px 0 0 #e6be7b;
+}
+#journal .logItem:hover {
+  background: #ffd7841c;
+}
+#journal .choice {
+  display: block;
+  width: 100%;
+  margin: 10px 0 0;
+  padding: 14px 16px;
+  border: 1px solid #c4a66470;
+  border-radius: 3px;
+  color: #fff3d7;
+}
+#journal .choice.primary {
+  background: #593422;
+  border-color: #e6be7b;
+  color: #ffe5aa;
+}
+#journal .choice small {
+  display: block;
+  margin-top: 4px;
 }

@@ -11,6 +11,8 @@ const $ = (id) => document.getElementById(id),
     on: "M10 17V5h10v12M10 8h10M10 17a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0M20 17a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0",
     off: "M4 9h4l5-4v14l-5-4H4zM16 10l5 5M21 10l-5 5",
     go: "M2 12h19M14 5l7 7-7 7",
+    prev: "M15 5l-7 7 7 7",
+    log: "M4 5h16M4 10h16M4 15h11M4 20h7",
   };
 const icon = (k) =>
   '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' +
@@ -34,6 +36,7 @@ let s = {
   seen: [],
   facing: 2,
   sound: true,
+  marks: {},
 };
 try {
   Object.assign(s, JSON.parse(localStorage.getItem(world.key)));
@@ -52,6 +55,7 @@ if (s.version !== 4) {
   if (s.mode === "scene") s.line = 0;
   s.version = 4;
 }
+if (!s.marks || typeof s.marks !== "object") s.marks = {};
 if (s.chapter < 0 || s.chapter >= chapters.length) s.chapter = 0;
 if (s.line < 0 || s.line >= chapters[s.chapter].lines.length) s.line = 0;
 try {
@@ -85,7 +89,7 @@ const t = (a) => a.split("|")[s.lang] ?? a.split("|")[0],
   ch = () => chapters[s.chapter],
   place = (n) => t(world.places[n][0]),
   name = (i) => t(world.people[i]);
-const path = (file) => "assets/" + file + ".webp?v=38",
+const path = (file) => "assets/" + file + ".webp?v=39",
   pos = (k) => world.nodes[k].slice(2 * s.view, 2 * s.view + 2),
   D = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const edges = {};
@@ -157,7 +161,7 @@ function song() {
   if (id !== playing) {
     serial++;
     audio.pause();
-    audio.src = "assets/" + id + ".mp3?v=38";
+    audio.src = "assets/" + id + ".mp3?v=39";
     playing = id;
     $("cue").hidden = true;
     audio.load();
@@ -338,11 +342,21 @@ function leaveToTown() {
   render();
 }
 function arrive() {
+  let scene = false;
   if (typeof arrival === "string") s.mode = arrival;
-  else if (arrival && world.places[s.node])
-    s.mode = s.node === ch().to && !s.finished ? "scene" : "visit";
-  if (s.mode !== "scene" || s.line >= ch().lines.length) s.line = 0;
+  else if (arrival && world.places[s.node]) {
+    scene = s.node === ch().to && !s.finished;
+    s.mode = scene ? "scene" : "visit";
+  }
   arrival = null;
+  if (scene && mark(s.chapter)) {
+    // Ask before dropping the reader back into a half-read scene.
+    s.mode = "roam";
+    render();
+    pickStart(s.chapter);
+    return;
+  }
+  if (scene || s.mode !== "scene" || s.line >= ch().lines.length) s.line = 0;
   render();
 }
 $("world").onclick = (e) => {
@@ -442,6 +456,10 @@ function stage(bg, left, right, speaker) {
 }
 function render() {
   if (s.mode !== "roam") $("notice").style.opacity = 0;
+  if (s.mode === "scene" && !preview) {
+    if (s.line > 0) s.marks[s.chapter] = s.line;
+    else delete s.marks[s.chapter];
+  }
   save();
   const C = ch(),
     m = s.mode;
@@ -456,6 +474,14 @@ function render() {
   $("sceneLabel").textContent = t("장면 선택|Scenes|Сцены");
   $("townLabel").textContent = t("마을로|Town|В город");
   $("readLabel").textContent = t("전문 읽기|Read text|Текст");
+  $("backLabel").textContent = t("이전|Back|Назад");
+  $("logLabel").textContent = t("대사 기록|Log|Журнал");
+  $("back").title = t("이전 대사 (←)|Previous line (←)|Предыдущая реплика (←)");
+  $("logBtn").title = t(
+    "대사 기록 (L · 휠 위로)|Dialogue log (L · wheel up)|Журнал реплик (L · колесо вверх)",
+  );
+  $("quick").hidden = m !== "scene";
+  $("back").disabled = !s.line;
   $("townBtn").hidden = ["roam", "end"].includes(m);
   $("read").hidden = m !== "scene" || !C.books;
   $("map").hidden = !["roam", "intro", "end"].includes(m);
@@ -526,7 +552,7 @@ function render() {
     name(id) +
     (src && t(world.quoteLabel) ? "  ·  " + t(world.quoteLabel) : "");
   $("speech").textContent = t(line);
-  $("talk").scrollTop = 0;
+  $("speech").scrollTop = 0;
   $("next").textContent =
     m === "scene" ? s.line + 1 + " / " + C.lines.length + "　" + label : label;
   if (bg < 0) town();
@@ -538,19 +564,14 @@ function syncStage() {
   const head = document.querySelector("header");
   const headH = head ? Math.ceil(head.getBoundingClientRect().bottom) : 76;
   $("game").style.setProperty("--head-h", headH + "px");
-  if (!$("talk").hidden) {
-    const rect = $("talk").getBoundingClientRect();
-    const lift = Math.max(120, Math.ceil(innerHeight - rect.top) - 4);
-    $("game").style.setProperty("--talk-lift", lift + "px");
-  }
 }
 if (typeof ResizeObserver !== "undefined") {
-  new ResizeObserver(syncStage).observe($("talk"));
+  new ResizeObserver(syncStage).observe(document.querySelector("header"));
 }
 window.addEventListener("resize", syncStage);
-function chapter(i, direct = false) {
+function chapter(i, direct = false, line = 0) {
   s.chapter = i;
-  s.line = 0;
+  s.line = line;
   s.mode = direct ? "scene" : "intro";
   if (direct) s.node = ch().to;
   progress = 0;
@@ -562,6 +583,7 @@ function chapter(i, direct = false) {
 function advance() {
   if (s.mode === "scene" && ++s.line >= ch().lines.length) {
     if (!s.seen.includes(s.chapter)) s.seen.push(s.chapter);
+    delete s.marks[s.chapter];
     if (s.chapter + 1 < chapters.length) return chapter(s.chapter + 1);
     s.finished = true;
     s.mode = "end";
@@ -638,6 +660,23 @@ document.addEventListener("pointerdown", (e) => {
 });
 $("scenes").onclick = () => journal("scenes");
 $("townBtn").onclick = leaveToTown;
+function back() {
+  if (s.mode !== "scene" || !s.line) return;
+  s.line--;
+  render();
+}
+$("back").onclick = back;
+$("logBtn").onclick = () => backlog();
+$("game").addEventListener(
+  "wheel",
+  (e) => {
+    if (s.mode !== "scene" || e.deltaY >= 0) return;
+    if ($("journal").open || $("reader").open) return;
+    if ($("speech").contains(e.target) && $("speech").scrollTop > 0) return;
+    backlog();
+  },
+  { passive: true },
+);
 for (let [i, k] of ["jrpg", "iso"].entries())
   $(k).onclick = () => {
     s.view = i;
@@ -672,10 +711,7 @@ function journal(map = false) {
   };
   const showChapters = () =>
     chapters.forEach((c, i) => {
-      const entry = button(p, "list sceneItem", "", () => {
-        dialog.close();
-        chapter(i, true);
-      });
+      const entry = button(p, "list sceneItem", "", () => openScene(i));
       const num = document.createElement("small");
       num.textContent = String(i + 1).padStart(2, "0");
       const title = document.createElement("span");
@@ -771,6 +807,100 @@ function journal(map = false) {
   dialog.scrollTop = 0;
   p.parentElement.scrollTop = 0;
 }
+// Saved place inside a chapter, if the reader left it part-way through.
+function mark(i) {
+  const m = s.marks[i];
+  return Number.isInteger(m) && m > 0 && m < chapters[i].lines.length ? m : 0;
+}
+function sheet(title) {
+  const dialog = $("journal"),
+    p = $("pages");
+  p.innerHTML =
+    '<button id="close" aria-label="' +
+    t("닫기|Close|Закрыть") +
+    '">×</button><h2></h2>';
+  p.querySelector("h2").textContent = title;
+  $("close").onclick = () => dialog.close();
+  return p;
+}
+function openScene(i) {
+  $("journal").close();
+  if (mark(i)) pickStart(i);
+  else chapter(i, true);
+}
+function pickStart(i) {
+  const m = mark(i),
+    c = chapters[i],
+    p = sheet(
+      t("제" + (i + 1) + "장|Chapter " + (i + 1) + "|Глава " + (i + 1)) +
+        " · " +
+        t(c.title),
+    );
+  const info = document.createElement("p");
+  info.textContent = t(
+    "지난번에 읽던 곳이 있습니다.|You stopped part-way through this scene.|Вы не дочитали эту сцену.",
+  );
+  p.append(info);
+  const choice = (cls, label, sub, fn) => {
+    const b = button(p, "choice" + cls, label, fn),
+      small = document.createElement("small");
+    small.textContent = sub;
+    b.append(small);
+    return b;
+  };
+  const resume = choice(
+    " primary",
+    t("이어서 보기|Continue|Продолжить"),
+    m + 1 + " / " + c.lines.length + " · " + t(c.lines[m][1]).slice(0, 48) + "…",
+    () => {
+      $("journal").close();
+      chapter(i, true, m);
+    },
+  );
+  choice(
+    "",
+    t("처음부터 보기|Start from the beginning|С начала"),
+    "1 / " + c.lines.length,
+    () => {
+      $("journal").close();
+      chapter(i, true, 0);
+    },
+  );
+  $("journal").showModal();
+  resume.focus();
+}
+function backlog() {
+  if (s.mode !== "scene") return;
+  const dialog = $("journal"),
+    p = sheet(t("대사 기록|Dialogue log|Журнал реплик"));
+  const hint = document.createElement("small");
+  hint.textContent = t(
+    "대사를 누르면 그 장면으로 돌아갑니다.|Select a line to return to it.|Выберите реплику, чтобы вернуться к ней.",
+  );
+  p.append(hint);
+  let current;
+  ch()
+    .lines.slice(0, s.line + 1)
+    .forEach((row, i) => {
+      const b = button(p, "list logItem", "", () => {
+          dialog.close();
+          s.line = i;
+          render();
+        }),
+        who = document.createElement("small"),
+        words = document.createElement("span");
+      who.textContent = name(row[0]);
+      words.textContent = t(row[1]);
+      b.append(who, words);
+      if (i === s.line) {
+        b.setAttribute("aria-current", "true");
+        current = b;
+      }
+    });
+  dialog.showModal();
+  dialog.scrollTop = dialog.scrollHeight;
+  current?.focus({ preventScroll: true });
+}
 $("book").onclick = () => journal();
 $("map").onclick = () => journal(true);
 $("journal").onclick = (e) => {
@@ -807,9 +937,13 @@ document.addEventListener("keydown", (e) => {
     advance();
     return;
   }
-  if (k === "arrowleft" && s.mode === "scene" && s.line) {
-    s.line--;
-    render();
+  if (k === "arrowleft" && s.mode === "scene") {
+    back();
+    return;
+  }
+  if ((k === "l" || k === "pageup") && s.mode === "scene") {
+    e.preventDefault();
+    backlog();
     return;
   }
   if ((s.mode !== "roam" && s.mode !== "end") || walk.length) return;
